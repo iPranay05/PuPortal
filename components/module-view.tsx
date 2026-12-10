@@ -23,7 +23,7 @@ import type { RecordType } from './accreditation-dictionary'
 import { FieldDictionary } from './accreditation-dictionary'
 import { shared } from '@/lib/modules'
 import { DEMO_RECORDS } from '@/lib/mock-demo-data'
-import { api, apiResponse, downloadFile, errorMessage } from '@/lib/accreditation-api'
+import { api, apiResponse, downloadFile, errorMessage, analyzeInternships, getSection10ResourcePersons } from '@/lib/accreditation-api'
 import type { Directory, RecordDetail, RecordRow } from '@/lib/accreditation-api'
 import {
   CLUB_THEMES,
@@ -67,6 +67,7 @@ export function ModuleView({
   const [allCrossRecords, setAllCrossRecords] = useState<RecordDetail[]>([])
   const [selectedRecord, setSelectedRecord] = useState<RecordDetail | null>(null)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const [selectedRpIds, setSelectedRpIds] = useState<string[]>([])
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [selectedThemes, setSelectedThemes] = useState<string[]>([])
   const [sponsoredEvents, setSponsoredEvents] = useState<SponsoredEventItem[]>([{ company_name: '', amount: '' }])
@@ -127,6 +128,7 @@ export function ModuleView({
   setStatusFilter('All')
   setSelectedRecord(null)
   setIsAddModalOpen(false)
+  setSelectedRpIds([])
   setSelectedThemes([])
   setSponsoredEvents([{ company_name: '', amount: '' }])
   setOutreachActivities([{ title: '', type: 'Outreach', date: '', participants: '', description: '' }])
@@ -188,6 +190,16 @@ export function ModuleView({
     const rejected = moduleRecords.filter((r) => r.status === 'Rejected').length
     return { total, verified, submitted, draft, rejected }
   }, [moduleRecords])
+
+  const internshipAnalysis = useMemo(
+    () => (record.id === 3 ? analyzeInternships(moduleRecords) : null),
+    [record.id, moduleRecords]
+  )
+
+  const section10ResourcePersons = useMemo(
+    () => (record.id === 17 ? getSection10ResourcePersons(allCrossRecords) : []),
+    [record.id, allCrossRecords]
+  )
 
   // Filter records by search and status
   const filteredRecords = useMemo(() => {
@@ -312,7 +324,7 @@ export function ModuleView({
     if (val !== null && val !== '') {
       if (col.type === 'boolean') {
         newDetails[col.key] = val === 'yes' || val === 'true'
-      } else if (col.type === 'smallint' || col.type === 'integer') {
+      } else if (col.type === 'smallint' || col.type === 'integer' || col.type.startsWith('numeric')) {
         newDetails[col.key] = Number(val)
       } else if (col.type === 'jsonb') {
         try {
@@ -327,7 +339,8 @@ export function ModuleView({
   })
 
   if (record.id === 17) {
-    newDetails.number_of_resource_persons = computeResourcePersonsCount(newDetails, allCrossRecords)
+    const derived = computeResourcePersonsCount(newDetails, allCrossRecords)
+    newDetails.number_of_resource_persons = Math.max(derived, selectedRpIds.length)
   }
 
   if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
@@ -545,6 +558,11 @@ export function ModuleView({
             {stats.rejected > 0 && (
               <span className="module-kpi-chip rejected">
                 <AlertCircle size={12} /> Rejected: <strong>{stats.rejected}</strong>
+              </span>
+            )}
+            {record.id === 17 && (
+              <span className="module-kpi-chip total">
+                Section 10 Resource Persons: <strong>{section10ResourcePersons.length}</strong>
               </span>
             )}
           </div>
@@ -780,6 +798,61 @@ export function ModuleView({
                 </table>
               </div>
             </div>
+
+            {record.id === 3 && internshipAnalysis && (
+              <div className="module-governance-card">
+                <h2 className="text-base font-semibold text-gray-800 mb-1">
+                  Internship Analysis &amp; Categorisation
+                </h2>
+                <p className="text-xs text-gray-500 mb-3">
+                  Live breakdown across Paid / Unpaid, National / International, domain capacity, mode, and duration.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-3">
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
+                    <span className="text-gray-500 block font-semibold">Paid / Unpaid</span>
+                    <strong className="text-sm text-gray-900 mt-1 block">
+                      Paid: {internshipAnalysis.paid} · Unpaid: {internshipAnalysis.unpaid}
+                    </strong>
+                  </div>
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
+                    <span className="text-gray-500 block font-semibold">National / International</span>
+                    <strong className="text-sm text-gray-900 mt-1 block">
+                      National: {internshipAnalysis.national} · Int&apos;l: {internshipAnalysis.international}
+                    </strong>
+                  </div>
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
+                    <span className="text-gray-500 block font-semibold">Max Students / Domain</span>
+                    <strong className="text-sm text-gray-900 mt-1 block">
+                      {internshipAnalysis.maxStudentsPerDomain.count}{' '}
+                      {internshipAnalysis.maxStudentsPerDomain.domains.length > 0
+                        ? `(${internshipAnalysis.maxStudentsPerDomain.domains.join(', ')})`
+                        : ''}
+                    </strong>
+                  </div>
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
+                    <span className="text-gray-500 block font-semibold">Mode of Internship</span>
+                    <strong className="text-sm text-gray-900 mt-1 block">
+                      {internshipAnalysis.modeCounts.length > 0
+                        ? internshipAnalysis.modeCounts.map((m) => `${m.mode}: ${m.count}`).join(' · ')
+                        : '—'}
+                    </strong>
+                  </div>
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
+                    <span className="text-gray-500 block font-semibold">Duration (Months)</span>
+                    <strong className="text-sm text-gray-900 mt-1 block">
+                      Avg {internshipAnalysis.duration.averageMonths} (Min {internshipAnalysis.duration.minMonths} · Max{' '}
+                      {internshipAnalysis.duration.maxMonths})
+                    </strong>
+                  </div>
+                </div>
+                {internshipAnalysis.domainCounts.length > 0 && (
+                  <div className="text-xs text-gray-600">
+                    <span className="font-semibold text-gray-700">Students per Domain: </span>
+                    {internshipAnalysis.domainCounts.map((d) => `${d.domain} (${d.count})`).join(' · ')}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1121,7 +1194,6 @@ export function ModuleView({
                       (col.key === 'event_title' ||
                         col.key === 'coordinator_convener' ||
                         col.key === 'organising_club_committee')
-
                     return (
                       <div key={col.key} className="module-form-group">
                         <label className="module-form-label">
@@ -1177,22 +1249,29 @@ export function ModuleView({
                               </option>
                             ))}
                           </select>
-                        ) : col.type === 'smallint' || col.type === 'integer' ? (
+                        ) : col.type === 'smallint' || col.type === 'integer' || col.type.startsWith('numeric') ? (
                           <input
                             type="number"
                             name={col.key}
                             min={0}
-                            inputMode="numeric"
-                            onKeyDown={(e) => blockNonDigitKeyDown(e)}
-                            onInput={(e) => {
-                              e.currentTarget.value = sanitizeDigitsOnly(e.currentTarget.value)
-                            }}
+                            step={col.type.startsWith('numeric') ? '0.01' : undefined}
+                            inputMode={col.type.startsWith('numeric') ? 'decimal' : 'numeric'}
+                            onKeyDown={(e) => blockNonDigitKeyDown(e, col.type.startsWith('numeric'))}
+                            onInput={
+                              col.type.startsWith('numeric')
+                                ? undefined
+                                : (e) => {
+                                    e.currentTarget.value = sanitizeDigitsOnly(e.currentTarget.value)
+                                  }
+                            }
                             readOnly={record.id === 5 && col.key === 'students_enrolled'}
                             placeholder={
-  ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
-    ? 'e.g. 30'
-    : 'e.g. 2025'
-}
+                              col.type.startsWith('numeric')
+                                ? 'e.g. 0.00'
+                                : ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
+                                ? 'e.g. 30'
+                                : 'e.g. 2025'
+                            }
                             className="module-form-input"
                           />
                         ) : col.type === 'date' ? (
@@ -1218,6 +1297,46 @@ export function ModuleView({
                       </div>
                     )
                   })}
+
+                  {record.id === 17 && (
+                    <div className="module-form-group full-width">
+                      <label className="module-form-label">
+                        <span>
+                          Resource Persons from Outside World Interactions (Section 10 · {section10ResourcePersons.length} available)
+                        </span>
+                      </label>
+                      {section10ResourcePersons.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 bg-gray-50 border border-gray-200 rounded-md">
+                          {section10ResourcePersons.map((rp) => {
+                            const checked = selectedRpIds.includes(rp.id)
+                            return (
+                              <label key={rp.id} className="flex items-center gap-2 text-xs text-gray-800 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const next = checked
+                                      ? selectedRpIds.filter((id) => id !== rp.id)
+                                      : [...selectedRpIds, rp.id]
+                                    setSelectedRpIds(next)
+                                  }}
+                                />
+                                <span>
+                                  {String(rp.details?.faculty_name || 'Faculty')}
+                                  {rp.details?.title ? ` — ${String(rp.details.title)}` : ''}
+                                  {rp.details?.organisation ? ` (${String(rp.details.organisation)})` : ''}
+                                </span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-gray-500">
+                          No Resource Person interactions recorded yet in Section 10 (Outside World Interactions).
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Proof Attachment */}
                   <div className="module-form-group">
@@ -1414,6 +1533,29 @@ export function ModuleView({
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* Linked Section 10 Resource Persons for Events */}
+              {record.id === 17 && selectedRecord.links && selectedRecord.links.some((l) => l.type_id === 10) && (
+                <div className="p-3 bg-gray-50 border border-gray-200 rounded-md mb-3 text-xs text-gray-700">
+                  <span className="font-bold block text-gray-800 mb-1">
+                    Linked Resource Persons (Section 10 · Outside World Interactions):
+                  </span>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {selectedRecord.links
+                      .filter((l) => l.type_id === 10)
+                      .map((link) => {
+                        const rp = allCrossRecords.find((r) => r.id === link.id)
+                        return (
+                          <li key={link.id}>
+                            {rp
+                              ? `${String(rp.details?.faculty_name || 'Faculty')}${rp.details?.organisation ? ` (${String(rp.details.organisation)})` : ''}`
+                              : link.id}
+                          </li>
+                        )
+                      })}
+                  </ul>
                 </div>
               )}
 

@@ -260,12 +260,14 @@
       "Class",
       "Company Name",
       "Company Address",
+      "Country",
+      "State",
       "Company Sector (IT / Core / Finance / Other)",
       "Company Type (MNC / Startup / PSU / Other)",
       "Company Contact Person (restricted)",
       "Role / Project Title",
       "Skills or Domain",
-      "Type of Internship",
+      "Type of Internship (Government / Non-profit / Research / National / International)",
       "Credit Based (Yes / No)",
       "Credits",
       "Start Date",
@@ -317,6 +319,18 @@
         "restricted": false
       },
       {
+        "key": "country",
+        "type": "text",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "state",
+        "type": "text",
+        "options": [],
+        "restricted": false
+      },
+      {
         "key": "company_sector",
         "type": "text",
         "options": [
@@ -359,7 +373,13 @@
       {
         "key": "type_of_internship",
         "type": "text",
-        "options": [],
+        "options": [
+          "Government",
+          "Non-profit",
+          "Research",
+          "National",
+          "International"
+        ],
         "restricted": false
       },
       {
@@ -444,11 +464,11 @@
     "fields": [
       "Course Name",
       "Course Code",
-      "Course Type (Value-Added / Skill Enhancement / Certificate)",
-      "Department(s) offering the course",
+      "Type (Social / Cultural / Technical / Other)",
+      "Department / School Offering the VAC",
       "Provider",
-      "Provider Type (In-house / External / Spoken Tutorial / Industry)",
-      "Resource Person / Instructor",
+      "Provider Type (In-house / External / Spoken Tutorial)",
+      "POC",
       "Target Year of Students (FY / SY / TY / LY)",
       "Duration (Hours), required",
       "Times Offered in Year",
@@ -477,17 +497,18 @@
         "restricted": false
       },
       {
-        "key": "course_type",
+        "key": "type",
         "type": "text",
         "options": [
-          "Value-Added",
-          "Skill Enhancement",
-          "Certificate"
+          "Social",
+          "Cultural",
+          "Technical",
+          "Other"
         ],
         "restricted": false
       },
       {
-        "key": "department_s_offering_the_course",
+        "key": "department_school_offering_the_vac",
         "type": "text",
         "options": [],
         "restricted": false
@@ -504,13 +525,12 @@
         "options": [
           "In-house",
           "External",
-          "Spoken Tutorial",
-          "Industry"
+          "Spoken Tutorial"
         ],
         "restricted": false
       },
       {
-        "key": "resource_person_instructor",
+        "key": "poc",
         "type": "text",
         "options": [],
         "restricted": false
@@ -1632,15 +1652,13 @@
     "name": "Faculty Interaction with Outside World",
     "fields": [
       "Faculty Name",
-      "Interaction Type (Subject Expert / Membership / Industry Training / Resource Person / Reviewer / Editorial Board / BOS Member / Other)",
+      "Interaction Type (Subject Expert / Industry Training / Resource Person / Reviewer / Editorial Board / BOS Member / Other)",
       "Title",
       "Organisation",
-      "Organisation Type (University / Industry / Government / Professional Body / Other)",
-      "Position / Role",
-      "Membership No and Grade (only for Membership)",
+      "Organisation Type (University / Industry / Government / Other)",
       "Level (State / National / International)",
       "Mode (Online / Offline / Hybrid)",
-      "Place",
+      "Location / Place",
       "Start Date",
       "End Date",
       "Number of Days",
@@ -1649,7 +1667,7 @@
       "Amount Received (only if Paid)",
       "Website or Invitation Link",
       "Linked MoU",
-      "Description",
+      "Details of Interaction",
       "Contribution Description (for example papers reviewed, sessions taken)",
       "Number of Students or Participants Benefited",
       "Outcome"
@@ -1667,7 +1685,6 @@
         "type": "text",
         "options": [
           "Subject Expert",
-          "Membership",
           "Industry Training",
           "Resource Person",
           "Reviewer",
@@ -1696,21 +1713,8 @@
           "University",
           "Industry",
           "Government",
-          "Professional Body",
           "Other"
         ],
-        "restricted": false
-      },
-      {
-        "key": "position_role",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "membership_no_and_grade",
-        "type": "text",
-        "options": [],
         "restricted": false
       },
       {
@@ -1734,7 +1738,7 @@
         "restricted": false
       },
       {
-        "key": "place",
+        "key": "location_place",
         "type": "text",
         "options": [],
         "restricted": false
@@ -1791,7 +1795,7 @@
         "restricted": false
       },
       {
-        "key": "description",
+        "key": "details_of_interaction",
         "type": "text",
         "options": [],
         "restricted": false

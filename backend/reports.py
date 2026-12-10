@@ -1,4 +1,6 @@
 import csv
+from collections import Counter
+from datetime import date
 from io import StringIO
 from typing import Optional
 
@@ -12,6 +14,89 @@ from .records import record_details
 router = APIRouter(prefix='/api', tags=['Reports and audit'])
 
 # Limiter will be accessed from app.state.limiter instead of importing
+
+
+def _duration_months(row):
+    duration = row.get('duration')
+    if duration is not None:
+        return round(float(duration), 2)
+    start = row.get('start_date')
+    end = row.get('end_date')
+    if isinstance(start, str):
+        start = date.fromisoformat(start)
+    if isinstance(end, str):
+        end = date.fromisoformat(end)
+    if isinstance(start, date) and isinstance(end, date) and end >= start:
+        return round((end - start).days / 30.0, 2)
+    return None
+
+
+def analyze_internships(rows):
+    paid = 0
+    unpaid = 0
+    national = 0
+    international = 0
+    unspecified_geo = 0
+    domain_students = {}
+    modes = Counter()
+    durations = []
+    duration_buckets = {'< 1 month': 0, '1-3 months': 0, '3-6 months': 0, '> 6 months': 0}
+
+    for idx, row in enumerate(rows):
+        stipend = row.get('stipend')
+        if stipend is not None and float(stipend) > 0:
+            paid += 1
+        else:
+            unpaid += 1
+
+        country = (row.get('country') or '').strip().lower()
+        kind = row.get('type_of_internship') or ''
+        if kind == 'International' or (country and country != 'india'):
+            international += 1
+        elif kind == 'National' or country == 'india':
+            national += 1
+        else:
+            unspecified_geo += 1
+
+        domain = (row.get('skills_or_domain') or '').strip() or 'Unspecified'
+        admission_no = (row.get('admission_no') or '').strip().lower()
+        student_key = admission_no or f'__row_{row.get("record_id") or idx}'
+        domain_students.setdefault(domain, set()).add(student_key)
+
+        mode = (row.get('mode') or '').strip() or 'Unspecified'
+        modes[mode] += 1
+
+        months = _duration_months(row)
+        if months is not None:
+            durations.append(months)
+            if months < 1:
+                duration_buckets['< 1 month'] += 1
+            elif months <= 3:
+                duration_buckets['1-3 months'] += 1
+            elif months <= 6:
+                duration_buckets['3-6 months'] += 1
+            else:
+                duration_buckets['> 6 months'] += 1
+
+    domain_counts = dict(sorted(((d, len(s)) for d, s in domain_students.items()), key=lambda item: (-item[1], item[0])))
+    max_domain_count = max(domain_counts.values(), default=0)
+    top_domains = [d for d, count in domain_counts.items() if count == max_domain_count] if max_domain_count else []
+
+    return {
+        'total': len(rows),
+        'paid_unpaid': {'Paid': paid, 'Unpaid': unpaid},
+        'national_international': {'National': national, 'International': international, 'Unspecified': unspecified_geo},
+        'domain_counts': domain_counts,
+        'max_students_per_domain': {'count': max_domain_count, 'domains': top_domains},
+        'mode_breakdown': dict(sorted(modes.items())),
+        'duration': {
+            'count': len(durations),
+            'average_months': round(sum(durations) / len(durations), 2) if durations else 0.0,
+            'min_months': min(durations) if durations else 0.0,
+            'max_months': max(durations) if durations else 0.0,
+            'buckets': duration_buckets,
+        },
+    }
 
 
 def csv_cell(value):
@@ -30,6 +115,16 @@ async def summary(academic_year_id: Optional[int] = Query(None, gt=0), staff=Dep
         AND ($3::bigint IS NULL OR r.academic_year_id=$3) GROUP BY r.type_id,r.status ORDER BY r.type_id,r.status''',
         [dict(g) for g in staff.grants], staff.id, academic_year_id)
     return [{**dict(row), 'type_name': TYPES[row['type_id']]['name']} for row in rows]
+
+
+@router.get('/reports/internships/analysis')
+async def internship_analysis(academic_year_id: Optional[int] = Query(None, gt=0), staff=Depends(require_staff), conn=Depends(connection)):
+    rows = await conn.fetch(f'''SELECT r.id AS record_id, i.admission_no, i.stipend, i.type_of_internship, i.country,
+        i.skills_or_domain, i.mode, i.duration, i.start_date, i.end_date
+        FROM records r JOIN internships i ON i.record_id=r.id
+        WHERE {sql_scope(1,2)} AND r.type_id=3 AND ($3::bigint IS NULL OR r.academic_year_id=$3)''',
+        [dict(g) for g in staff.grants], staff.id, academic_year_id)
+    return analyze_internships([dict(row) for row in rows])
 
 
 @router.get('/reports/export')

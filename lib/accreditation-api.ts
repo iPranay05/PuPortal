@@ -202,12 +202,51 @@ export async function apiResponse(path: string, token = '', options: RequestInit
       )
     }
 
+    if (pathname === '/api/records/resource-persons') {
+      const yearId = searchParams.get('academic_year_id')
+      const items = activeRecords
+        .filter(
+          (r) =>
+            r.type_id === 10 &&
+            r.details?.interaction_type === 'Resource Person' &&
+            (!yearId || r.academic_year_id === Number(yearId))
+        )
+        .map((r) => ({
+          id: r.id,
+          academic_year_id: r.academic_year_id,
+          status: r.status,
+          faculty_name: r.details?.faculty_name ?? null,
+          title: r.details?.title ?? null,
+          organisation: r.details?.organisation ?? null,
+        }))
+      return new Response(JSON.stringify({ count: items.length, items }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
     if (pathname.startsWith('/api/records/')) {
       const recordId = pathname.replace('/api/records/', '').split('/')[0]
       const recordsPool = isRealUser ? liveRealRecords : liveDemoRecords
       const found = recordsPool.find((r) => r.id === recordId) || recordsPool[0]
 
       if (found) {
+        if (pathname.endsWith('/links') && options.method === 'POST') {
+          const body = options.body ? JSON.parse(options.body as string) : {}
+          if (body.target_id && !found.links.some((l) => l.id === body.target_id && l.relationship === body.relationship)) {
+            const target = recordsPool.find((r) => r.id === body.target_id)
+            found.links.push({
+              id: body.target_id,
+              type_id: target?.type_id ?? 10,
+              relationship: body.relationship || 'Resource Person',
+            })
+            if (found.type_id === 17) {
+              const derivedCount = computeResourcePersonsCount(found.details, recordsPool)
+              found.details = { ...found.details, number_of_resource_persons: derivedCount }
+            }
+          }
+          return new Response(null, { status: 204 })
+        }
         if (pathname.endsWith('/submit')) { found.status = 'Submitted'; return new Response(null, { status: 204 }) }
         if (pathname.endsWith('/verify')) { found.status = 'Verified'; return new Response(null, { status: 204 }) }
         if (pathname.endsWith('/reject')) { found.status = 'Draft'; return new Response(null, { status: 204 }) }
@@ -372,4 +411,118 @@ export function downloadFile(blob: Blob, filename: string) {
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please retry.'
+}
+
+export type InternshipAnalysis = {
+  total: number
+  paid: number
+  unpaid: number
+  national: number
+  international: number
+  unspecifiedGeo: number
+  domainCounts: { domain: string; count: number }[]
+  maxStudentsPerDomain: { count: number; domains: string[] }
+  modeCounts: { mode: string; count: number }[]
+  duration: {
+    count: number
+    averageMonths: number
+    minMonths: number
+    maxMonths: number
+    buckets: { label: string; count: number }[]
+  }
+}
+
+export function analyzeInternships(records: RecordDetail[]): InternshipAnalysis {
+  let paid = 0
+  let unpaid = 0
+  let national = 0
+  let international = 0
+  let unspecifiedGeo = 0
+  const domainStudents = new Map<string, Set<string>>()
+  const modeMap = new Map<string, number>()
+  const durations: number[] = []
+  const buckets = { '< 1 month': 0, '1-3 months': 0, '3-6 months': 0, '> 6 months': 0 }
+
+  records.forEach((rec, idx) => {
+    if (rec.type_id !== 3) return
+    const d = rec.details || {}
+
+    const rawStipend = d.stipend
+    const stipend = rawStipend !== null && rawStipend !== undefined && rawStipend !== '' ? Number(rawStipend) : 0
+    if (!Number.isNaN(stipend) && stipend > 0) paid += 1
+    else unpaid += 1
+
+    const country = String(d.country ?? '').trim().toLowerCase()
+    const kind = String(d.type_of_internship ?? '').trim()
+    if (kind === 'International' || (country !== '' && country !== 'india')) international += 1
+    else if (kind === 'National' || country === 'india') national += 1
+    else unspecifiedGeo += 1
+
+    const domain = String(d.skills_or_domain ?? '').trim() || 'Unspecified'
+    const admissionNo = String(d.admission_no ?? '').trim().toLowerCase()
+    const studentKey = admissionNo || `__row_${rec.id || idx}`
+    if (!domainStudents.has(domain)) domainStudents.set(domain, new Set())
+    domainStudents.get(domain)!.add(studentKey)
+
+    const mode = String(d.mode ?? '').trim() || 'Unspecified'
+    modeMap.set(mode, (modeMap.get(mode) || 0) + 1)
+
+    let months: number | null = null
+    if (d.duration !== null && d.duration !== undefined && d.duration !== '') {
+      const parsed = Number(d.duration)
+      if (!Number.isNaN(parsed) && parsed >= 0) months = Math.round(parsed * 100) / 100
+    } else if (d.start_date && d.end_date) {
+      const start = new Date(String(d.start_date))
+      const end = new Date(String(d.end_date))
+      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end >= start) {
+        months = Math.round(((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 30)) * 100) / 100
+      }
+    }
+    if (months !== null) {
+      durations.push(months)
+      if (months < 1) buckets['< 1 month'] += 1
+      else if (months <= 3) buckets['1-3 months'] += 1
+      else if (months <= 6) buckets['3-6 months'] += 1
+      else buckets['> 6 months'] += 1
+    }
+  })
+
+  const domainCounts = Array.from(domainStudents.entries())
+    .map(([domain, set]) => ({ domain, count: set.size }))
+    .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
+
+  const maxCount = domainCounts.reduce((max, item) => Math.max(max, item.count), 0)
+  const topDomains = maxCount ? domainCounts.filter((d) => d.count === maxCount).map((d) => d.domain) : []
+
+  const modeCounts = Array.from(modeMap.entries())
+    .map(([mode, count]) => ({ mode, count }))
+    .sort((a, b) => b.count - a.count || a.mode.localeCompare(b.mode))
+
+  const total = records.filter((r) => r.type_id === 3).length
+  const sum = durations.reduce((acc, v) => acc + v, 0)
+
+  return {
+    total,
+    paid,
+    unpaid,
+    national,
+    international,
+    unspecifiedGeo,
+    domainCounts,
+    maxStudentsPerDomain: { count: maxCount, domains: topDomains },
+    modeCounts,
+    duration: {
+      count: durations.length,
+      averageMonths: durations.length ? Math.round((sum / durations.length) * 100) / 100 : 0,
+      minMonths: durations.length ? Math.min(...durations) : 0,
+      maxMonths: durations.length ? Math.max(...durations) : 0,
+      buckets: Object.entries(buckets).map(([label, count]) => ({ label, count })),
+    },
+  }
+}
+
+export function getSection10ResourcePersons(records: RecordDetail[]) {
+  return records.filter(
+    (r) => r.type_id === 10 && String(r.details?.interaction_type ?? '').trim() === 'Resource Person'
+  )
 }

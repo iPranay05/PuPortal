@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
+import useSWR from 'swr'
 import type { RecordType } from './accreditation-dictionary'
 import { api, errorMessage, type Directory, type RecordDetail, type RecordRow, type StaffProfile } from '@/lib/accreditation-api'
 import { CLUB_THEMES, EVENT_THEMES, blockNonDigitKeyDown, parseJsonArray, sanitizeDigitsOnly } from '@/lib/club-event-helpers'
 import { ThemeMultiSelect } from './theme-multi-select'
+
+type ResourcePersonItem = { id: string; faculty_name: string | null; title: string | null; organisation: string | null }
 
 export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{catalog:RecordType[];directory:Directory;staff:StaffProfile;token:string;record?:RecordDetail;done:(id:string)=>void;cancel:()=>void}){
   const included = record ? catalog.filter(t=>t.id===record.type_id) : catalog.filter(t=>staff.add_types.includes(t.id))
@@ -10,10 +13,17 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
   const [school,setSchool]=useState(record?.school_id ?? staff.school_id ?? 0)
   const [department,setDepartment]=useState(record?.department_id ?? staff.department_id ?? 0)
   const [selectedThemes,setSelectedThemes]=useState<string[]>(()=>parseJsonArray<string>(record?.details?.themes))
+  const [selectedRps,setSelectedRps]=useState<string[]>(()=>record?.links.filter(l=>l.type_id===10).map(l=>l.id) ?? [])
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
+  const resourcePersons=useSWR(type===17&&token?['/api/records/resource-persons',token]:null,([path,key])=>api<{count:number;items:ResourcePersonItem[]}>(path,key),{shouldRetryOnError:false})
   const definition=included.find(item=>item.id===type)
   const columns=definition?.columns.flatMap((column,i)=>!column.restricted || record?.can_see_restricted ? [{...column,label:definition.fields[i]}] : []) ?? []
+
+  function toggleResourcePerson(id:string){
+    const next=selectedRps.includes(id)?selectedRps.filter(x=>x!==id):[...selectedRps,id]
+    setSelectedRps(next)
+  }
 
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
@@ -39,6 +49,14 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
       const payload={academic_year_id:Number(form.get('year')),school_id:school,department_id:department,
         programme_id:Number(form.get('programme'))||null,proof:String(form.get('proof')||'')||null,remarks:String(form.get('remarks')||'')||null,details}
       const saved=await api<RecordRow>(record?`/api/records/${record.id}`:'/api/records',token,{method:record?'PATCH':'POST',body:JSON.stringify(record?payload:{...payload,type_id:type})})
+      if(type===17){
+        const existingLinks=new Set(record?.links.map(l=>l.id) ?? [])
+        for(const rpId of selectedRps){
+          if(!existingLinks.has(rpId)){
+            await api(`/api/records/${saved.id}/links`,token,{method:'POST',body:JSON.stringify({target_id:rpId,relationship:'Resource Person'})})
+          }
+        }
+      }
       done(saved.id)
     }catch(reason){setError(errorMessage(reason))}finally{setPending(false)}
   }
@@ -76,6 +94,12 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
             :<input name={column.key} disabled={disabled} required={required} maxLength={12000} placeholder={isAutoResourcePersons?'Auto-derived from speakers & organisers':undefined} type={column.type==='date'?'date':column.type==='text'?'text':'number'} min={column.type==='date'||column.type==='text'?undefined:0} step={isDecimal?'0.01':undefined} inputMode={isWholeNumber?'numeric':undefined} onKeyDown={isWholeNumber||isDecimal?(e)=>blockNonDigitKeyDown(e,isDecimal):undefined} onInput={isWholeNumber?(e)=>{e.currentTarget.value=sanitizeDigitsOnly(e.currentTarget.value)}:undefined} defaultValue={value}/>}
         </label>
       })}
+      {type===17&&resourcePersons.data&&<div className="ops-wide">
+        <div className="ops-help"><strong>Resource Persons from Outside World Interactions (Section 10):</strong> {resourcePersons.data.count} available</div>
+        {resourcePersons.data.items.length>0&&<div className="ops-fields">
+          {resourcePersons.data.items.map(rp=><label key={rp.id}><input type="checkbox" checked={selectedRps.includes(rp.id)} onChange={()=>toggleResourcePerson(rp.id)}/><span>{rp.faculty_name||'Faculty'}{rp.title?` — ${rp.title}`:''}{rp.organisation?` (${rp.organisation})`:''}</span></label>)}
+        </div>}
+      </div>}
     </fieldset>
     {!directory.years.length&&<p role="status">An administrator must add an academic year, school, and department before records can be saved.</p>}
     {error&&<p className="ops-error" role="alert">{error}</p>}

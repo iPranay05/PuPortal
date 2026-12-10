@@ -171,6 +171,19 @@ async def create_record(data: NewRecord, request: Request, staff=Depends(require
     return header(staff, result)
 
 
+@router.get('/resource-persons')
+async def list_resource_persons(academic_year_id: Optional[int] = Query(None, gt=0),
+                                staff=Depends(require_staff), conn=Depends(connection)):
+    rows = await conn.fetch(f'''SELECT r.id, r.academic_year_id, r.status, fi.faculty_name, fi.title, fi.organisation
+        FROM records r JOIN faculty_interactions fi ON fi.record_id=r.id
+        WHERE {sql_scope(1,2)} AND r.type_id=10 AND fi.interaction_type='Resource Person'
+          AND ($3::bigint IS NULL OR r.academic_year_id=$3)
+        ORDER BY r.edited_on DESC, r.id DESC LIMIT 200''',
+        [dict(g) for g in staff.grants], staff.id, academic_year_id)
+    items = [dict(row) for row in rows]
+    return {'count': len(items), 'items': items}
+
+
 @router.get('/{record_id}')
 async def read_record(record_id: UUID, request: Request, staff=Depends(require_staff), conn=Depends(connection)):
     async with conn.transaction(isolation='repeatable_read'):
@@ -221,6 +234,18 @@ async def edit_record(record_id: UUID, data: RecordEdit, request: Request, staff
             programme_id=$5, proof=$6, remarks=$7, edited_by=$8 WHERE id=$1 RETURNING *''',
             record_id, *(updated[key] for key in COMMON), staff.id)
         await write_details(conn, row['type_id'], record_id, changes, False)
+        if row['type_id'] == 10 and any(k in changes for k in ('interaction_type', 'faculty_name', 'title')):
+            titles = [t.strip() for t in (old.get('title'), changes.get('title')) if isinstance(t, str) and t.strip()]
+            linked_events = await conn.fetch('''SELECT DISTINCT r.id FROM records r
+                LEFT JOIN events e ON e.record_id = r.id
+                WHERE r.type_id=17 AND (
+                    EXISTS (SELECT 1 FROM record_links l WHERE (l.source_id=$1 AND l.target_id=r.id) OR (l.target_id=$1 AND l.source_id=r.id))
+                    OR (cardinality($2::text[]) > 0 AND lower(trim(e.event_title)) = ANY(SELECT lower(x) FROM unnest($2::text[]) AS x))
+                )''', record_id, titles)
+            for event in linked_events:
+                ev_details = await record_details(conn, 17, event['id'])
+                derived_count = await derive_event_resource_persons(conn, event['id'], dict(ev_details))
+                await conn.execute('UPDATE events SET number_of_resource_persons=$2 WHERE record_id=$1', event['id'], derived_count)
         for key, value in changes.items():
             if old.get(key) != value:
                 await audit(conn, request, 'Edited', staff, role['role_id'], result, field=key, old=old.get(key), new=value)
@@ -304,6 +329,11 @@ async def link_record(record_id: UUID, data: LinkRecord, request: Request, staff
             await audit_context(conn, request, staff, role['role_id'])
             await conn.execute('UPDATE records SET edited_by=$2 WHERE id=$1', record_id, staff.id)
             await audit(conn, request, 'Edited', staff, role['role_id'], source, field='record_link', new={'target': linked, 'label': data.relationship})
+            for candidate in (source, target):
+                if candidate['type_id'] == 17:
+                    ev_details = await record_details(conn, 17, candidate['id'])
+                    derived_count = await derive_event_resource_persons(conn, candidate['id'], dict(ev_details))
+                    await conn.execute('UPDATE events SET number_of_resource_persons=$2 WHERE record_id=$1', candidate['id'], derived_count)
             for candidate in (source, target):
                 if candidate['type_id'] == 17:
                     ev_details = await record_details(conn, 17, candidate['id'])
