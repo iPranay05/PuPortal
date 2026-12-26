@@ -113,12 +113,14 @@ CREATE TABLE internships (
   class text,
   company_name text,
   company_address text,
+  country text,
+  state text,
   company_sector text CHECK (company_sector IN ('IT', 'Core', 'Finance', 'Other')),
   company_type text CHECK (company_type IN ('MNC', 'Startup', 'PSU', 'Other')),
   company_contact_person text,
   role_project_title text,
   skills_or_domain text,
-  type_of_internship text,
+  type_of_internship text CHECK (type_of_internship IN ('Government', 'Non-profit', 'Research', 'National', 'International')),
   credit_based boolean,
   credits numeric(16,2) CHECK (credits >= 0),
   start_date date,
@@ -139,12 +141,14 @@ COMMENT ON COLUMN internships.student_gender IS 'Student Gender';
 COMMENT ON COLUMN internships.class IS 'Class';
 COMMENT ON COLUMN internships.company_name IS 'Company Name';
 COMMENT ON COLUMN internships.company_address IS 'Company Address';
+COMMENT ON COLUMN internships.country IS 'Country';
+COMMENT ON COLUMN internships.state IS 'State';
 COMMENT ON COLUMN internships.company_sector IS 'Company Sector (IT / Core / Finance / Other)';
 COMMENT ON COLUMN internships.company_type IS 'Company Type (MNC / Startup / PSU / Other)';
 COMMENT ON COLUMN internships.company_contact_person IS 'Company Contact Person (restricted)';
 COMMENT ON COLUMN internships.role_project_title IS 'Role / Project Title';
 COMMENT ON COLUMN internships.skills_or_domain IS 'Skills or Domain';
-COMMENT ON COLUMN internships.type_of_internship IS 'Type of Internship';
+COMMENT ON COLUMN internships.type_of_internship IS 'Type of Internship (Government / Non-profit / Research / National / International)';
 COMMENT ON COLUMN internships.credit_based IS 'Credit Based (Yes / No)';
 COMMENT ON COLUMN internships.credits IS 'Credits';
 COMMENT ON COLUMN internships.start_date IS 'Start Date';
@@ -162,11 +166,11 @@ CREATE TABLE value_added_courses (
   type_id smallint GENERATED ALWAYS AS (4) STORED,
   course_name text,
   course_code text,
-  course_type text CHECK (course_type IN ('Value-Added', 'Skill Enhancement', 'Certificate')),
-  department_s_offering_the_course text,
+  type text CHECK (type IN ('Social', 'Cultural', 'Technical', 'Other')),
+  department_school_offering_the_vac text,
   provider text,
-  provider_type text CHECK (provider_type IN ('In-house', 'External', 'Spoken Tutorial', 'Industry')),
-  resource_person_instructor text,
+  provider_type text CHECK (provider_type IN ('In-house', 'External', 'Spoken Tutorial')),
+  poc text,
   target_year_of_students text CHECK (target_year_of_students IN ('FY', 'SY', 'TY', 'LY')),
   duration numeric(16,2) CHECK (duration >= 0) NOT NULL,
   times_offered_in_year integer CHECK (times_offered_in_year >= 0),
@@ -184,11 +188,11 @@ CREATE TABLE value_added_courses (
 );
 COMMENT ON COLUMN value_added_courses.course_name IS 'Course Name';
 COMMENT ON COLUMN value_added_courses.course_code IS 'Course Code';
-COMMENT ON COLUMN value_added_courses.course_type IS 'Course Type (Value-Added / Skill Enhancement / Certificate)';
-COMMENT ON COLUMN value_added_courses.department_s_offering_the_course IS 'Department(s) offering the course';
+COMMENT ON COLUMN value_added_courses.type IS 'Type (Social / Cultural / Technical / Other)';
+COMMENT ON COLUMN value_added_courses.department_school_offering_the_vac IS 'Department / School Offering the VAC';
 COMMENT ON COLUMN value_added_courses.provider IS 'Provider';
-COMMENT ON COLUMN value_added_courses.provider_type IS 'Provider Type (In-house / External / Spoken Tutorial / Industry)';
-COMMENT ON COLUMN value_added_courses.resource_person_instructor IS 'Resource Person / Instructor';
+COMMENT ON COLUMN value_added_courses.provider_type IS 'Provider Type (In-house / External / Spoken Tutorial)';
+COMMENT ON COLUMN value_added_courses.poc IS 'POC';
 COMMENT ON COLUMN value_added_courses.target_year_of_students IS 'Target Year of Students (FY / SY / TY / LY)';
 COMMENT ON COLUMN value_added_courses.duration IS 'Duration (Hours), required';
 COMMENT ON COLUMN value_added_courses.times_offered_in_year IS 'Times Offered in Year';
@@ -486,15 +490,13 @@ CREATE TABLE faculty_interactions (
   record_id uuid PRIMARY KEY,
   type_id smallint GENERATED ALWAYS AS (10) STORED,
   faculty_name text,
-  interaction_type text CHECK (interaction_type IN ('Subject Expert', 'Membership', 'Industry Training', 'Resource Person', 'Reviewer', 'Editorial Board', 'BOS Member', 'Other')),
+  interaction_type text CHECK (interaction_type IN ('Subject Expert', 'Industry Training', 'Resource Person', 'Reviewer', 'Editorial Board', 'BOS Member', 'Other')),
   title text,
   organisation text,
-  organisation_type text CHECK (organisation_type IN ('University', 'Industry', 'Government', 'Professional Body', 'Other')),
-  position_role text,
-  membership_no_and_grade text,
+  organisation_type text CHECK (organisation_type IN ('University', 'Industry', 'Government', 'Other')),
   level text CHECK (level IN ('State', 'National', 'International')),
   mode text CHECK (mode IN ('Online', 'Offline', 'Hybrid')),
-  place text,
+  location_place text,
   start_date date,
   end_date date,
   number_of_days integer CHECK (number_of_days >= 0),
@@ -503,7 +505,7 @@ CREATE TABLE faculty_interactions (
   amount_received numeric(16,2) CHECK (amount_received >= 0),
   website_or_invitation_link text,
   linked_mou text,
-  description text,
+  details_of_interaction text,
   contribution_description text,
   number_of_students_or_participants_benefited integer CHECK (number_of_students_or_participants_benefited >= 0),
   outcome text,
@@ -511,15 +513,13 @@ CREATE TABLE faculty_interactions (
   FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE
 );
 COMMENT ON COLUMN faculty_interactions.faculty_name IS 'Faculty Name';
-COMMENT ON COLUMN faculty_interactions.interaction_type IS 'Interaction Type (Subject Expert / Membership / Industry Training / Resource Person / Reviewer / Editorial Board / BOS Member / Other)';
+COMMENT ON COLUMN faculty_interactions.interaction_type IS 'Interaction Type (Subject Expert / Industry Training / Resource Person / Reviewer / Editorial Board / BOS Member / Other)';
 COMMENT ON COLUMN faculty_interactions.title IS 'Title';
 COMMENT ON COLUMN faculty_interactions.organisation IS 'Organisation';
-COMMENT ON COLUMN faculty_interactions.organisation_type IS 'Organisation Type (University / Industry / Government / Professional Body / Other)';
-COMMENT ON COLUMN faculty_interactions.position_role IS 'Position / Role';
-COMMENT ON COLUMN faculty_interactions.membership_no_and_grade IS 'Membership No and Grade (only for Membership)';
+COMMENT ON COLUMN faculty_interactions.organisation_type IS 'Organisation Type (University / Industry / Government / Other)';
 COMMENT ON COLUMN faculty_interactions.level IS 'Level (State / National / International)';
 COMMENT ON COLUMN faculty_interactions.mode IS 'Mode (Online / Offline / Hybrid)';
-COMMENT ON COLUMN faculty_interactions.place IS 'Place';
+COMMENT ON COLUMN faculty_interactions.location_place IS 'Location / Place';
 COMMENT ON COLUMN faculty_interactions.start_date IS 'Start Date';
 COMMENT ON COLUMN faculty_interactions.end_date IS 'End Date';
 COMMENT ON COLUMN faculty_interactions.number_of_days IS 'Number of Days';
@@ -528,7 +528,7 @@ COMMENT ON COLUMN faculty_interactions.paid_or_honorary IS 'Paid or Honorary (Pa
 COMMENT ON COLUMN faculty_interactions.amount_received IS 'Amount Received (only if Paid)';
 COMMENT ON COLUMN faculty_interactions.website_or_invitation_link IS 'Website or Invitation Link';
 COMMENT ON COLUMN faculty_interactions.linked_mou IS 'Linked MoU';
-COMMENT ON COLUMN faculty_interactions.description IS 'Description';
+COMMENT ON COLUMN faculty_interactions.details_of_interaction IS 'Details of Interaction';
 COMMENT ON COLUMN faculty_interactions.contribution_description IS 'Contribution Description (for example papers reviewed, sessions taken)';
 COMMENT ON COLUMN faculty_interactions.number_of_students_or_participants_benefited IS 'Number of Students or Participants Benefited';
 COMMENT ON COLUMN faculty_interactions.outcome IS 'Outcome';
@@ -1323,6 +1323,14 @@ CREATE TABLE sign_in_limits (
   attempts integer NOT NULL,
   expires_at timestamptz NOT NULL
 );
+CREATE TABLE account_lockouts (
+  user_id bigint PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  locked_until timestamptz NOT NULL,
+  failed_attempts integer NOT NULL DEFAULT 0,
+  last_attempt_at timestamptz NOT NULL DEFAULT now(),
+  locked_by_admin boolean NOT NULL DEFAULT false
+);
+CREATE INDEX account_lockouts_expires ON account_lockouts(locked_until) WHERE locked_until > now();
 CREATE TABLE record_evidence (
   record_id uuid PRIMARY KEY REFERENCES records ON DELETE CASCADE,
   filename text NOT NULL,

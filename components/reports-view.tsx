@@ -14,7 +14,8 @@ import {
   Printer,
 } from 'lucide-react'
 import { ACCREDITATION_REPORTS, type AccreditationReport } from './reports-view-types'
-import { DEMO_VAC_REPORT } from '@/lib/mock-demo-data'
+import { DEMO_RECORDS, DEMO_VAC_REPORT } from '@/lib/mock-demo-data'
+import { analyzeInternships, type RecordDetail } from '@/lib/accreditation-api'
 
 interface ReportsViewProps {
   onOpenModule?: (moduleId: number) => void
@@ -47,14 +48,44 @@ export function ReportsView({
     ACCREDITATION_REPORTS.find((r) => r.id === selectedReportId) ||
     ACCREDITATION_REPORTS[0]
 
+  const internshipRecords = useMemo(() => {
+    if (selectedReport.id !== 'rep-03') return []
+    if (isRealUser) {
+      try {
+        const stored = typeof window !== 'undefined' ? localStorage.getItem('pu_real_records') : null
+        const list: RecordDetail[] = stored ? JSON.parse(stored) : []
+        return list.filter((r) => r.type_id === 3)
+      } catch {
+        return []
+      }
+    }
+    return DEMO_RECORDS.filter((r) => r.type_id === 3)
+  }, [selectedReport.id, isRealUser])
+
+  const internshipAnalysis = useMemo(
+    () => (selectedReport.id === 'rep-03' ? analyzeInternships(internshipRecords) : null),
+    [selectedReport.id, internshipRecords]
+  )
+
   const handleDownload = (type: 'csv' | 'pdf') => {
     setExportNotice(`${type.toUpperCase()} export generated for ${selectedReport.title}.`)
     setTimeout(() => setExportNotice(null), 3000)
 
     if (type === 'csv') {
-      const csv =
+      let csv =
         'Academic Year,Dept,Course Name,Code,Duration (Hrs),Enrolled,Completed,Completion %\n' +
         '2025-26,COMP,Applied Generative AI & LLM Systems,VAC-COMP-202,36,118,112,94.9%\n'
+      if (selectedReport.id === 'rep-03' && internshipAnalysis) {
+        csv =
+          'Category,Metric,Value\n' +
+          `Paid / Unpaid,Paid,${internshipAnalysis.paid}\n` +
+          `Paid / Unpaid,Unpaid,${internshipAnalysis.unpaid}\n` +
+          `Geography,National,${internshipAnalysis.national}\n` +
+          `Geography,International,${internshipAnalysis.international}\n` +
+          `Domain Capacity,Max Students per Domain,"${internshipAnalysis.maxStudentsPerDomain.count} (${internshipAnalysis.maxStudentsPerDomain.domains.join('; ')})"\n` +
+          `Mode,${internshipAnalysis.modeCounts.map((m) => m.mode).join(' / ')},"${internshipAnalysis.modeCounts.map((m) => `${m.mode}: ${m.count}`).join('; ')}"\n` +
+          `Duration,Average / Min / Max (Months),"${internshipAnalysis.duration.averageMonths} / ${internshipAnalysis.duration.minMonths} / ${internshipAnalysis.duration.maxMonths}"\n`
+      }
       const encodedUri = encodeURI('data:text/csv;charset=utf-8,\uFEFF' + csv)
       const link = document.createElement('a')
       link.setAttribute('href', encodedUri)
@@ -187,6 +218,8 @@ export function ReportsView({
                 <span className="text-[11px] font-semibold text-gray-500">
                   {selectedReport.id === 'rep-04'
                     ? 'Courses (>= 30h)'
+                    : selectedReport.id === 'rep-03'
+                    ? 'Paid / Unpaid'
                     : selectedReport.id === 'rep-02'
                     ? 'Total Placed'
                     : 'Total Records'}
@@ -194,6 +227,8 @@ export function ReportsView({
                 <strong className="text-xl font-bold text-gray-900 mt-1 block">
                   {selectedReport.id === 'rep-04'
                     ? '1'
+                    : selectedReport.id === 'rep-03' && internshipAnalysis
+                    ? `${internshipAnalysis.paid} / ${internshipAnalysis.unpaid}`
                     : selectedReport.id === 'rep-02'
                     ? '320'
                     : '42'}
@@ -204,6 +239,8 @@ export function ReportsView({
                 <span className="text-[11px] font-semibold text-gray-500">
                   {selectedReport.id === 'rep-04'
                     ? 'Total Enrolled'
+                    : selectedReport.id === 'rep-03'
+                    ? 'National / International'
                     : selectedReport.id === 'rep-02'
                     ? 'Median Package'
                     : 'Verified Records'}
@@ -211,6 +248,8 @@ export function ReportsView({
                 <strong className="text-xl font-bold text-gray-900 mt-1 block">
                   {selectedReport.id === 'rep-04'
                     ? '118'
+                    : selectedReport.id === 'rep-03' && internshipAnalysis
+                    ? `${internshipAnalysis.national} / ${internshipAnalysis.international}`
                     : selectedReport.id === 'rep-02'
                     ? '₹9.2 LPA'
                     : '42'}
@@ -221,6 +260,8 @@ export function ReportsView({
                 <span className="text-[11px] font-semibold text-gray-500">
                   {selectedReport.id === 'rep-04'
                     ? 'Overall Completion Rate'
+                    : selectedReport.id === 'rep-03'
+                    ? 'Max Students / Domain'
                     : selectedReport.id === 'rep-02'
                     ? 'Placement %'
                     : 'Verification Rate'}
@@ -228,6 +269,8 @@ export function ReportsView({
                 <strong className="text-xl font-bold text-gray-900 mt-1 block">
                   {selectedReport.id === 'rep-04'
                     ? '94.9%'
+                    : selectedReport.id === 'rep-03' && internshipAnalysis
+                    ? `${internshipAnalysis.maxStudentsPerDomain.count}${internshipAnalysis.maxStudentsPerDomain.domains.length ? ` (${internshipAnalysis.maxStudentsPerDomain.domains[0]})` : ''}`
                     : selectedReport.id === 'rep-02'
                     ? '91.4%'
                     : '100%'}
@@ -249,6 +292,12 @@ export function ReportsView({
                       <th scope="col" className="text-center">Enrolled</th>
                       <th scope="col" className="text-center">Completed</th>
                       <th scope="col" className="text-center">Completion %</th>
+                    </tr>
+                  ) : selectedReport.id === 'rep-03' ? (
+                    <tr>
+                      <th scope="col">Analysis Dimension</th>
+                      <th scope="col">Category / Domain</th>
+                      <th scope="col" className="text-center">Count / Value</th>
                     </tr>
                   ) : (
                     <tr>
@@ -277,6 +326,52 @@ export function ReportsView({
                         </td>
                       </tr>
                     ))
+                  ) : selectedReport.id === 'rep-03' && internshipAnalysis ? (
+                    <>
+                      <tr>
+                        <td className="font-semibold text-gray-800">Compensation</td>
+                        <td>Paid / Unpaid</td>
+                        <td className="text-center font-semibold">
+                          Paid: {internshipAnalysis.paid} · Unpaid: {internshipAnalysis.unpaid}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="font-semibold text-gray-800">Geography</td>
+                        <td>National / International</td>
+                        <td className="text-center font-semibold">
+                          National: {internshipAnalysis.national} · International: {internshipAnalysis.international}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="font-semibold text-gray-800">Domain Capacity</td>
+                        <td>
+                          Max Students per Domain
+                          {internshipAnalysis.domainCounts.length > 0 && (
+                            <span className="block text-xs text-gray-500">
+                              {internshipAnalysis.domainCounts.map((d) => `${d.domain}: ${d.count}`).join(' · ')}
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-center font-semibold">{internshipAnalysis.maxStudentsPerDomain.count}</td>
+                      </tr>
+                      <tr>
+                        <td className="font-semibold text-gray-800">Mode of Internship</td>
+                        <td>Onsite / Remote / Hybrid</td>
+                        <td className="text-center font-semibold">
+                          {internshipAnalysis.modeCounts.length > 0
+                            ? internshipAnalysis.modeCounts.map((m) => `${m.mode}: ${m.count}`).join(' · ')
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="font-semibold text-gray-800">Duration of Internship</td>
+                        <td>Months (Average / Min / Max)</td>
+                        <td className="text-center font-semibold">
+                          {internshipAnalysis.duration.averageMonths} mo (Min {internshipAnalysis.duration.minMonths} · Max{' '}
+                          {internshipAnalysis.duration.maxMonths})
+                        </td>
+                      </tr>
+                    </>
                   ) : (
                     <tr>
                       <td className="text-gray-600">2025-26</td>
