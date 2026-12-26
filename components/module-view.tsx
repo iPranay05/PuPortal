@@ -38,7 +38,8 @@ import {
   type SponsoredEventItem,
 } from '@/lib/club-event-helpers'
 import { ThemeMultiSelect } from './theme-multi-select'
-
+import { PlacementModuleView } from './placement-module-view'
+import { ScholarshipModuleView } from './scholarship-module-view'
 interface ModuleViewProps {
   token: string
   record: RecordType
@@ -50,14 +51,43 @@ interface ModuleViewProps {
   userStaff?: any
 }
 
-export function ModuleView({
+export function ModuleView(props: ModuleViewProps) {
+  if (props.record.id === 2) {
+    return (
+      <PlacementModuleView
+        record={props.record}
+        categoryName={props.categoryName}
+        academicYear={props.academicYear}
+        isRealUser={props.isRealUser}
+        userStaff={props.userStaff}
+        token={props.token}
+      />
+    )
+  }
+
+  if (props.record.id === 6) {
+    return (
+      <ScholarshipModuleView
+        record={props.record}
+        categoryName={props.categoryName}
+        academicYear={props.academicYear}
+        isRealUser={props.isRealUser}
+        userStaff={props.userStaff}
+      />
+    )
+  }
+
+  return <GenericModuleView {...props} />
+}
+
+function GenericModuleView({
   record,
   token,
   categoryName = 'Accreditation Module',
   academicYear = 'AY 2025-26',
   isRealUser = false,
   userStaff,
-}: ModuleViewProps) {
+}: ModuleViewProps)  {
   const [activeTab, setActiveTab] = useState<'records' | 'schema'>('records')
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'All' | 'Verified' | 'Submitted' | 'Draft' | 'Rejected'>('All')
@@ -890,7 +920,7 @@ export function ModuleView({
           <div className="module-modal-box">
             <div className="module-modal-header">
               <h3 className="module-modal-title">
-                Add Record · {record.name} ({badgeFormatted})
+                Add Record ┬╖ {record.name} ({badgeFormatted})
               </h3>
               <button
                 type="button"
@@ -1341,7 +1371,7 @@ export function ModuleView({
                   {/* Proof Attachment */}
                   <div className="module-form-group">
   <label className="module-form-label">
-    Proof and Evidence (PDF, PNG, JPEG or TXT — max 3 MB)
+    Proof and Evidence (PDF, PNG, JPEG or TXT ΓÇö max 3 MB)
   </label>
   <input
     type="file"
@@ -1395,7 +1425,7 @@ export function ModuleView({
           <div className="module-modal-box">
             <div className="module-modal-header">
               <div>
-                <h3 className="module-modal-title">Record Details · {record.name}</h3>
+                <h3 className="module-modal-title">Record Details ┬╖ {record.name}</h3>
                 <span className="text-xs text-gray-500">ID: {selectedRecord.id}</span>
               </div>
               <button
@@ -1412,7 +1442,7 @@ export function ModuleView({
                 <div>
                   <span className="text-xs text-gray-500 block">Department & Programme</span>
                   <span className="font-semibold text-gray-900 text-sm">
-                    {selectedRecord.department} · {selectedRecord.programme}
+                    {selectedRecord.department} ┬╖ {selectedRecord.programme}
                   </span>
                 </div>
                 <div>
@@ -1486,7 +1516,7 @@ export function ModuleView({
                                 {String(ev.details?.event_title || 'Untitled Event')}
                               </span>
                               <span className="text-gray-500 ml-2">
-                                ({String(ev.details?.type || 'Event')}) · Event #17
+                                ({String(ev.details?.type || 'Event')}) ┬╖ Event #17
                               </span>
                             </div>
                             <span className="text-[11px] font-medium text-gray-600">
@@ -1499,7 +1529,7 @@ export function ModuleView({
                             <div>
                               <span className="font-semibold text-gray-900">{act.title}</span>
                               <span className="text-gray-500 ml-2">
-                                ({act.type || 'Outreach'}) · Outreach / Extension
+                                ({act.type || 'Outreach'}) ┬╖ Outreach / Extension
                               </span>
                             </div>
                             <span className="text-[11px] font-medium text-gray-600">
