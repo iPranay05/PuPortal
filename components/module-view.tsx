@@ -1,3 +1,4 @@
+﻿
 'use client'
 
 import { useState, useMemo, useEffect, type FormEvent } from 'react'
@@ -38,7 +39,8 @@ import {
   type SponsoredEventItem,
 } from '@/lib/club-event-helpers'
 import { ThemeMultiSelect } from './theme-multi-select'
-
+import { PlacementModuleView } from './placement-module-view'
+import { ScholarshipModuleView } from './scholarship-module-view'
 interface ModuleViewProps {
   token: string
   record: RecordType
@@ -50,7 +52,37 @@ interface ModuleViewProps {
   userStaff?: any
 }
 
-export function ModuleView({
+export function ModuleView(props: ModuleViewProps) {
+  if (props.record.id === 2) {
+    return (
+      <PlacementModuleView
+        record={props.record}
+        categoryName={props.categoryName}
+        academicYear={props.academicYear}
+        isRealUser={props.isRealUser}
+        userStaff={props.userStaff}
+        token={props.token}
+      />
+    )
+  }
+
+  if (props.record.id === 6) {
+    return (
+      <ScholarshipModuleView
+        record={props.record}
+        categoryName={props.categoryName}
+        academicYear={props.academicYear}
+        isRealUser={props.isRealUser}
+        userStaff={props.userStaff}
+        token={props.token}
+      />
+    )
+  }
+
+  return <GenericModuleView {...props} />
+}
+
+function GenericModuleView({
   record,
   token,
   categoryName = 'Accreditation Module',
@@ -79,68 +111,71 @@ export function ModuleView({
 
   // Initialize or re-sync records when record.id or isRealUser changes
   useEffect(() => {
-  let cancelled = false
+    let cancelled = false
 
-  async function loadRecords() {
-    if (isRealUser && (record.id === 1 || record.id === 5)) {
-      try {
-        const response = await api<{
-          items: RecordRow[]
-          has_more: boolean
-        }>(`/api/records?type_id=${record.id}&limit=100&offset=0`, token)
 
-        const details = await Promise.all(
-          response.items.map((item) =>
-            api<RecordDetail>(`/api/records/${item.id}`, token)
-          )
+async function loadRecords() {
+  if (isRealUser && (record.id === 1 || record.id === 5)) {
+    try {
+      const response = await api<{
+        items: RecordRow[]
+        has_more: boolean
+      }>(`/api/records?type_id=${record.id}&limit=100&offset=0`, token)
+
+      const details = await Promise.all(
+        response.items.map((item) =>
+          api<RecordDetail>(`/api/records/${item.id}`, token)
         )
+      )
 
-        if (!cancelled) setModuleRecords(details)
-      } catch (error) {
-        if (!cancelled) {
-          setModuleRecords([])
-          setToastMessage(errorMessage(error))
-        }
+      if (!cancelled) setModuleRecords(details)
+    } catch (error) {
+      if (!cancelled) {
+        setModuleRecords([])
+        setToastMessage(errorMessage(error))
       }
-    } else if (isRealUser) {
-      try {
-        const stored = localStorage.getItem('pu_real_records')
-        const list: RecordDetail[] = stored ? JSON.parse(stored) : []
-        if (!cancelled) {
-          setModuleRecords(list.filter((r) => r.type_id === record.id))
-          setAllCrossRecords(list)
-        }
-      } catch {
-        if (!cancelled) {
-          setModuleRecords([])
-          setAllCrossRecords([])
-        }
-      }
-    } else {
-      setModuleRecords(DEMO_RECORDS.filter((r) => r.type_id === record.id))
-      setAllCrossRecords(DEMO_RECORDS)
     }
+  } else if (isRealUser) {
+    try {
+      const stored = localStorage.getItem('pu_real_records')
+      const list: RecordDetail[] = stored ? JSON.parse(stored) : []
+
+      if (!cancelled) {
+        setModuleRecords(list.filter((r) => r.type_id === record.id))
+        setAllCrossRecords(list)
+      }
+    } catch {
+      if (!cancelled) {
+        setModuleRecords([])
+        setAllCrossRecords([])
+      }
+    }
+  } else {
+    setModuleRecords(DEMO_RECORDS.filter((r) => r.type_id === record.id))
+    setAllCrossRecords(DEMO_RECORDS)
   }
+}
 
-  void loadRecords()
 
-  setSearchTerm('')
-  setStatusFilter('All')
-  setSelectedRecord(null)
-  setIsAddModalOpen(false)
-  setSelectedRpIds([])
-  setSelectedThemes([])
-  setSponsoredEvents([{ company_name: '', amount: '' }])
-  setOutreachActivities([{ title: '', type: 'Outreach', date: '', participants: '', description: '' }])
-  setSpeakersPerformers([{ name: '', designation: '', organisation: '' }])
-  setEventTitleDraft('')
-  setEventCoordinatorDraft('')
-  setEventClubDraft('')
+      void loadRecords()
 
-  return () => {
-    cancelled = true
-  }
-}, [record.id, isRealUser, token])
+    setSearchTerm('')
+    setStatusFilter('All')
+    setSelectedRecord(null)
+    setIsAddModalOpen(false)
+    setSelectedRpIds([])
+    setSelectedThemes([])
+    setSponsoredEvents([{ company_name: '', amount: '' }])
+    setOutreachActivities([{ title: '', type: 'Outreach', date: '', participants: '', description: '' }])
+    setSpeakersPerformers([{ name: '', designation: '', organisation: '' }])
+    setEventTitleDraft('')
+    setEventCoordinatorDraft('')
+    setEventClubDraft('')
+
+    return () => {
+      cancelled = true
+    }
+  }, [record.id, isRealUser, token])
 
   // Helper to persist changes to real records store
   const persistRealRecords = (updatedModuleList: RecordDetail[]) => {
@@ -208,7 +243,6 @@ export function ModuleView({
       if (!searchTerm.trim()) return true
 
       const query = searchTerm.toLowerCase()
-      // Search in details values
       const detailsValues = Object.values(row.details || {})
         .map((v) => String(v).toLowerCase())
         .join(' ')
@@ -270,209 +304,216 @@ export function ModuleView({
 
   // Handle Add Record submit conforming to schema
   const handleAddSubmit = async (e: FormEvent<HTMLFormElement>) => {
-  e.preventDefault()
+    e.preventDefault()
 
-  const formData = new FormData(e.currentTarget)
-  const newDetails: Record<string, unknown> = {}
-  const invalidJsonFields: string[] = []
+    const formData = new FormData(e.currentTarget)
+    const newDetails: Record<string, unknown> = {}
+    const invalidJsonFields: string[] = []
 
-  record.columns.forEach((col) => {
-    if ((record.id === 7 || record.id === 17) && col.key === 'themes') {
-      if (selectedThemes.length > 0) newDetails.themes = selectedThemes
-      return
-    }
-    if (record.id === 7 && col.key === 'sponsored_events') {
-      const cleaned = sponsoredEvents
-        .filter((item) => item.company_name.trim() || String(item.amount).trim())
-        .map((item) => ({
-          company_name: item.company_name.trim(),
-          amount: Number(item.amount) || 0,
-        }))
-      if (cleaned.length > 0) newDetails.sponsored_events = cleaned
-      return
-    }
-    if (record.id === 7 && col.key === 'outreach_extension_activities') {
-      const cleaned = outreachActivities
-        .filter((item) => item.title.trim())
-        .map((item) => ({
-          title: item.title.trim(),
-          type: item.type.trim() || 'Outreach',
-          date: item.date || undefined,
-          participants: item.participants ? Number(item.participants) : undefined,
-          description: item.description?.trim() || undefined,
-        }))
-      if (cleaned.length > 0) newDetails.outreach_extension_activities = cleaned
-      return
-    }
-    if (record.id === 17 && col.key === 'speakers_performers') {
-      const cleaned = speakersPerformers
-        .filter((item) => item.name.trim())
-        .map((item) => ({
-          name: item.name.trim(),
-          designation: item.designation?.trim() || undefined,
-          organisation: item.organisation?.trim() || undefined,
-        }))
-      if (cleaned.length > 0) newDetails.speakers_performers = cleaned
-      return
-    }
-    if (record.id === 17 && col.key === 'number_of_resource_persons') {
-      return
-    }
+    record.columns.forEach((col) => {
+      if ((record.id === 7 || record.id === 17) && col.key === 'themes') {
+        if (selectedThemes.length > 0) newDetails.themes = selectedThemes
+        return
+      }
 
-    const val = formData.get(col.key)
+      if (record.id === 7 && col.key === 'sponsored_events') {
+        const cleaned = sponsoredEvents
+          .filter((item) => item.company_name.trim() || String(item.amount).trim())
+          .map((item) => ({
+            company_name: item.company_name.trim(),
+            amount: Number(item.amount) || 0,
+          }))
+        if (cleaned.length > 0) newDetails.sponsored_events = cleaned
+        return
+      }
 
-    if (val !== null && val !== '') {
-      if (col.type === 'boolean') {
-        newDetails[col.key] = val === 'yes' || val === 'true'
-      } else if (col.type === 'smallint' || col.type === 'integer' || col.type.startsWith('numeric')) {
-        newDetails[col.key] = Number(val)
-      } else if (col.type === 'jsonb') {
-        try {
-          newDetails[col.key] = JSON.parse(String(val))
-        } catch {
-          invalidJsonFields.push(col.key)
+      if (record.id === 7 && col.key === 'outreach_extension_activities') {
+        const cleaned = outreachActivities
+          .filter((item) => item.title.trim())
+          .map((item) => ({
+            title: item.title.trim(),
+            type: item.type.trim() || 'Outreach',
+            date: item.date || undefined,
+            participants: item.participants ? Number(item.participants) : undefined,
+            description: item.description?.trim() || undefined,
+          }))
+        if (cleaned.length > 0) newDetails.outreach_extension_activities = cleaned
+        return
+      }
+
+      if (record.id === 17 && col.key === 'speakers_performers') {
+        const cleaned = speakersPerformers
+          .filter((item) => item.name.trim())
+          .map((item) => ({
+            name: item.name.trim(),
+            designation: item.designation?.trim() || undefined,
+            organisation: item.organisation?.trim() || undefined,
+          }))
+        if (cleaned.length > 0) newDetails.speakers_performers = cleaned
+        return
+      }
+
+      if (record.id === 17 && col.key === 'number_of_resource_persons') return
+
+      const val = formData.get(col.key)
+
+      if (val !== null && val !== '') {
+        if (col.type === 'boolean') {
+          newDetails[col.key] = val === 'yes' || val === 'true'
+        } else if (
+          col.type === 'smallint' ||
+          col.type === 'integer' ||
+          col.type.startsWith('numeric')
+        ) {
+          newDetails[col.key] = Number(val)
+        } else if (col.type === 'jsonb') {
+          try {
+            newDetails[col.key] = JSON.parse(String(val))
+          } catch {
+            invalidJsonFields.push(col.key)
+          }
+        } else {
+          newDetails[col.key] = String(val)
         }
-      } else {
-        newDetails[col.key] = String(val)
+      }
+    })
+
+    if (record.id === 17) {
+      const derived = computeResourcePersonsCount(newDetails, allCrossRecords)
+      newDetails.number_of_resource_persons = Math.max(derived, selectedRpIds.length)
+    }
+
+    if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
+      const male = formData.get('gender_male')
+      const female = formData.get('gender_female')
+      const other = formData.get('gender_other')
+
+      if (male !== null || female !== null || other !== null) {
+        newDetails.gender_wise_count = {
+          male: Number(male || 0),
+          female: Number(female || 0),
+          other: Number(other || 0),
+        }
       }
     }
-  })
 
-  if (record.id === 17) {
-    const derived = computeResourcePersonsCount(newDetails, allCrossRecords)
-    newDetails.number_of_resource_persons = Math.max(derived, selectedRpIds.length)
-  }
-
-  if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
-    const male = formData.get('gender_male')
-    const female = formData.get('gender_female')
-    const other = formData.get('gender_other')
-
-    if (male !== null || female !== null || other !== null) {
-      newDetails.gender_wise_count = {
-        male: Number(male || 0),
-        female: Number(female || 0),
-        other: Number(other || 0),
-      }
+    if (invalidJsonFields.length) {
+      setToastMessage(`Invalid JSON in: ${invalidJsonFields.join(', ')}`)
+      return
     }
-  }
-  if (invalidJsonFields.length) {
-    setToastMessage(`Invalid JSON in: ${invalidJsonFields.join(', ')}`)
-    return
-  }
 
-  const proofFile = formData.get('proof_file')
-  const file = proofFile instanceof File && proofFile.size > 0
-    ? proofFile
-    : null
+    const proofFile = formData.get('proof_file')
+    const file = proofFile instanceof File && proofFile.size > 0
+      ? proofFile
+      : null
 
-  const statusVal = (formData.get('status') as string) || 'Submitted'
-  const remarksVal = String(formData.get('remarks') || '')
+    const statusVal = (formData.get('status') as string) || 'Submitted'
+    const remarksVal = String(formData.get('remarks') || '')
 
-  // Connect Modules 01 and 05 to the real backend.
-  if (isRealUser && (record.id === 1 || record.id === 5)) {
-    try {
-      if (file && file.size > 3 * 1024 * 1024) {
-        throw new Error('Evidence file must be under 3 MB.')
-      }
+    // Connect Modules 01 and 05 to the real backend.
+    if (isRealUser && (record.id === 1 || record.id === 5)) {
+      try {
+        if (file && file.size > 3 * 1024 * 1024) {
+          throw new Error('Evidence file must be under 3 MB.')
+        }
 
-      const directory = await api<Directory>('/api/directory', token)
+        const directory = await api<Directory>('/api/directory', token)
 
-      const normalise = (value: string) =>
-        value.toLowerCase().replace(/[^a-z0-9]/g, '')
+        const normalise = (value: string) =>
+          value.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-      const selectedYear = String(academicYear || '')
-        .replace(/\s*\(Current\)/i, '')
-        .trim()
+        const selectedYear = String(academicYear || '')
+          .replace(/\s*\(Current\)/i, '')
+          .trim()
 
-      const year = directory.years.find(
-        (item) => normalise(item.label) === normalise(selectedYear)
-      )
-
-      const school = directory.schools.find(
-        (item) => item.id === userStaff?.school_id
-      )
-
-      const departmentName = String(formData.get('department') || '')
-      const department = directory.departments.find(
-        (item) =>
-          item.school_id === school?.id &&
-          (
-            normalise(item.name) === normalise(departmentName) ||
-            normalise(departmentName).includes(normalise(item.name))
-          )
-      )
-
-      const programmeName = String(formData.get('programme') || '')
-      const programme = directory.programmes.find(
-        (item) =>
-          item.department_id === department?.id &&
-          normalise(item.name) === normalise(programmeName)
-      )
-
-      if (!year || !school || !department || !programme) {
-        throw new Error(
-          'Could not match the selected academic year, school, department or programme with the directory.'
+        const year = directory.years.find(
+          (item) => normalise(item.label) === normalise(selectedYear)
         )
-      }
 
-      const saved = await api<{ id: string }>('/api/records', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          type_id: record.id,
-          academic_year_id: year.id,
-          school_id: school.id,
-          department_id: department.id,
-          programme_id: programme.id,
-          proof: null,
-          remarks: remarksVal,
-          details: newDetails,
-        }),
-      })
+        const school = directory.schools.find(
+          (item) => item.id === userStaff?.school_id
+        )
 
-      if (file) {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () =>
-            resolve(String(reader.result).split(',')[1] || '')
-          reader.onerror = () => reject(new Error('Could not read evidence file.'))
-          reader.readAsDataURL(file)
-        })
+        const departmentName = String(formData.get('department') || '')
+        const department = directory.departments.find(
+          (item) =>
+            item.school_id === school?.id &&
+            (
+              normalise(item.name) === normalise(departmentName) ||
+              normalise(departmentName).includes(normalise(item.name))
+            )
+        )
 
-        await api(`/api/records/${saved.id}/evidence`, token, {
-          method: 'PUT',
+        const programmeName = String(formData.get('programme') || '')
+        const programme = directory.programmes.find(
+          (item) =>
+            item.department_id === department?.id &&
+            normalise(item.name) === normalise(programmeName)
+        )
+
+        if (!year || !school || !department || !programme) {
+          throw new Error(
+            'Could not match the selected academic year, school, department or programme with the directory.'
+          )
+        }
+
+        const saved = await api<{ id: string }>('/api/records', token, {
+          method: 'POST',
           body: JSON.stringify({
-            filename: file.name,
-            content_type: file.type || 'application/pdf',
-            content_base64: base64,
+            type_id: record.id,
+            academic_year_id: year.id,
+            school_id: school.id,
+            department_id: department.id,
+            programme_id: programme.id,
+            proof: null,
+            remarks: remarksVal,
+            details: newDetails,
           }),
         })
+
+        if (file) {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () =>
+              resolve(String(reader.result).split(',')[1] || '')
+            reader.onerror = () => reject(new Error('Could not read evidence file.'))
+            reader.readAsDataURL(file)
+          })
+
+          await api(`/api/records/${saved.id}/evidence`, token, {
+            method: 'PUT',
+            body: JSON.stringify({
+              filename: file.name,
+              content_type: file.type || 'application/pdf',
+              content_base64: base64,
+            }),
+          })
+        }
+
+        if (statusVal === 'Submitted') {
+          await api(`/api/records/${saved.id}/submit`, token, {
+            method: 'POST',
+          })
+        }
+
+        const freshRecord = await api<RecordDetail>(
+          `/api/records/${saved.id}`,
+          token
+        )
+
+        setModuleRecords((previous) => [freshRecord, ...previous])
+        setIsAddModalOpen(false)
+        setToastMessage('Record saved successfully.')
+        return
+      } catch (error) {
+        setToastMessage(errorMessage(error))
+        return
       }
-
-      if (statusVal === 'Submitted') {
-        await api(`/api/records/${saved.id}/submit`, token, {
-          method: 'POST',
-        })
-      }
-
-      const freshRecord = await api<RecordDetail>(
-        `/api/records/${saved.id}`,
-        token
-      )
-
-      setModuleRecords((previous) => [freshRecord, ...previous])
-      setIsAddModalOpen(false)
-      setToastMessage('Record saved successfully.')
-      return
-    } catch (error) {
-      setToastMessage(errorMessage(error))
-      return
     }
-  }
 
-  // Keep existing demo/local behaviour for other modules.
-  setToastMessage('Backend connection is not enabled for this module.')
-}
+    // Keep existing demo/local behaviour for other modules.
+    setToastMessage('Backend connection is not enabled for this module.')
+  }
 
   // CSV Export of actual records
   const handleExportCsv = () => {
@@ -811,13 +852,13 @@ export function ModuleView({
                   <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
                     <span className="text-gray-500 block font-semibold">Paid / Unpaid</span>
                     <strong className="text-sm text-gray-900 mt-1 block">
-                      Paid: {internshipAnalysis.paid} · Unpaid: {internshipAnalysis.unpaid}
+                      Paid: {internshipAnalysis.paid} Â· Unpaid: {internshipAnalysis.unpaid}
                     </strong>
                   </div>
                   <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
                     <span className="text-gray-500 block font-semibold">National / International</span>
                     <strong className="text-sm text-gray-900 mt-1 block">
-                      National: {internshipAnalysis.national} · Int&apos;l: {internshipAnalysis.international}
+                      National: {internshipAnalysis.national} Â· Int&apos;l: {internshipAnalysis.international}
                     </strong>
                   </div>
                   <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
@@ -833,14 +874,14 @@ export function ModuleView({
                     <span className="text-gray-500 block font-semibold">Mode of Internship</span>
                     <strong className="text-sm text-gray-900 mt-1 block">
                       {internshipAnalysis.modeCounts.length > 0
-                        ? internshipAnalysis.modeCounts.map((m) => `${m.mode}: ${m.count}`).join(' · ')
-                        : '—'}
+                        ? internshipAnalysis.modeCounts.map((m) => `${m.mode}: ${m.count}`).join(' Â· ')
+                        : 'â€”'}
                     </strong>
                   </div>
                   <div className="p-3 bg-gray-50 border border-gray-200 rounded-md text-xs">
                     <span className="text-gray-500 block font-semibold">Duration (Months)</span>
                     <strong className="text-sm text-gray-900 mt-1 block">
-                      Avg {internshipAnalysis.duration.averageMonths} (Min {internshipAnalysis.duration.minMonths} · Max{' '}
+                      Avg {internshipAnalysis.duration.averageMonths} (Min {internshipAnalysis.duration.minMonths} Â· Max{' '}
                       {internshipAnalysis.duration.maxMonths})
                     </strong>
                   </div>
@@ -848,7 +889,7 @@ export function ModuleView({
                 {internshipAnalysis.domainCounts.length > 0 && (
                   <div className="text-xs text-gray-600">
                     <span className="font-semibold text-gray-700">Students per Domain: </span>
-                    {internshipAnalysis.domainCounts.map((d) => `${d.domain} (${d.count})`).join(' · ')}
+                    {internshipAnalysis.domainCounts.map((d) => `${d.domain} (${d.count})`).join(' Â· ')}
                   </div>
                 )}
               </div>
@@ -890,7 +931,7 @@ export function ModuleView({
           <div className="module-modal-box">
             <div className="module-modal-header">
               <h3 className="module-modal-title">
-                Add Record · {record.name} ({badgeFormatted})
+                Add Record Â· {record.name} ({badgeFormatted})
               </h3>
               <button
                 type="button"
@@ -1205,37 +1246,37 @@ export function ModuleView({
                           )}
                         </label>
 
-                      {record.id === 5 && col.key === 'students_enrolled' ? (
- <div
-  className="grid grid-cols-4 gap-2"
-  onInput={(e) => {
-    const form = e.currentTarget.closest('form')
-    const male = Number((form?.querySelector('[name="gender_male"]') as HTMLInputElement)?.value || 0)
-    const female = Number((form?.querySelector('[name="gender_female"]') as HTMLInputElement)?.value || 0)
-    const other = Number((form?.querySelector('[name="gender_other"]') as HTMLInputElement)?.value || 0)
-    const total = form?.querySelector('[name="students_enrolled"]') as HTMLInputElement | null
-    if (total) total.value = String(male + female + other)
-  }}
->
-  {[
-    { name: 'gender_male', label: 'Male' },
-    { name: 'gender_female', label: 'Female' },
-    { name: 'gender_other', label: 'Other' },
-    { name: 'students_enrolled', label: 'Total' },
-  ].map((item) => (
-    <div key={item.name}>
-      <label className="module-form-label">{item.label}</label>
-      <input
-        type="number"
-        min="0"
-        name={item.name}
-        className="module-form-input"
-        readOnly={item.name === 'students_enrolled'}
-      />
-    </div>
-  ))}
-</div>
-) : col.type === 'boolean' ? (
+                        {record.id === 5 && col.key === 'students_enrolled' ? (
+                          <div
+                            className="grid grid-cols-4 gap-2"
+                            onInput={(e) => {
+                              const form = e.currentTarget.closest('form')
+                              const male = Number((form?.querySelector('[name="gender_male"]') as HTMLInputElement)?.value || 0)
+                              const female = Number((form?.querySelector('[name="gender_female"]') as HTMLInputElement)?.value || 0)
+                              const other = Number((form?.querySelector('[name="gender_other"]') as HTMLInputElement)?.value || 0)
+                              const total = form?.querySelector('[name="students_enrolled"]') as HTMLInputElement | null
+                              if (total) total.value = String(male + female + other)
+                            }}
+                          >
+                            {[
+                              { name: 'gender_male', label: 'Male' },
+                              { name: 'gender_female', label: 'Female' },
+                              { name: 'gender_other', label: 'Other' },
+                              { name: 'students_enrolled', label: 'Total' },
+                            ].map((item) => (
+                              <div key={item.name}>
+                                <label className="module-form-label">{item.label}</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  name={item.name}
+                                  className="module-form-input"
+                                  readOnly={item.name === 'students_enrolled'}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        ) : col.type === 'boolean' ? (
                           <select name={col.key} className="module-form-select">
                             <option value="yes">Yes</option>
                             <option value="no">No</option>
@@ -1265,13 +1306,14 @@ export function ModuleView({
                                   }
                             }
                             readOnly={record.id === 5 && col.key === 'students_enrolled'}
-                            placeholder={
-                              col.type.startsWith('numeric')
-                                ? 'e.g. 0.00'
-                                : ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
-                                ? 'e.g. 30'
-                                : 'e.g. 2025'
-                            }
+placeholder={
+  col.type.startsWith('numeric')
+    ? 'e.g. 0.00'
+    : ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
+      ? 'e.g. 30'
+      : 'e.g. 2025'
+}
+
                             className="module-form-input"
                           />
                         ) : col.type === 'date' ? (
@@ -1302,7 +1344,7 @@ export function ModuleView({
                     <div className="module-form-group full-width">
                       <label className="module-form-label">
                         <span>
-                          Resource Persons from Outside World Interactions (Section 10 · {section10ResourcePersons.length} available)
+                          Resource Persons from Outside World Interactions (Section 10 Â· {section10ResourcePersons.length} available)
                         </span>
                       </label>
                       {section10ResourcePersons.length > 0 ? (
@@ -1323,7 +1365,7 @@ export function ModuleView({
                                 />
                                 <span>
                                   {String(rp.details?.faculty_name || 'Faculty')}
-                                  {rp.details?.title ? ` — ${String(rp.details.title)}` : ''}
+                                  {rp.details?.title ? ` â€” ${String(rp.details.title)}` : ''}
                                   {rp.details?.organisation ? ` (${String(rp.details.organisation)})` : ''}
                                 </span>
                               </label>
@@ -1340,16 +1382,16 @@ export function ModuleView({
 
                   {/* Proof Attachment */}
                   <div className="module-form-group">
-  <label className="module-form-label">
-    Proof and Evidence (PDF, PNG, JPEG or TXT — max 3 MB)
-  </label>
-  <input
-    type="file"
-    name="proof_file"
-    accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
-    className="module-form-input"
-  />
-</div>
+                    <label className="module-form-label">
+                      Proof and Evidence (PDF, PNG, JPEG or TXT â€” max 3 MB)
+                    </label>
+                    <input
+                      type="file"
+                      name="proof_file"
+                      accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
+                      className="module-form-input"
+                    />
+                  </div>
 
                   {/* Submission status */}
                   <div className="module-form-group">
@@ -1395,7 +1437,7 @@ export function ModuleView({
           <div className="module-modal-box">
             <div className="module-modal-header">
               <div>
-                <h3 className="module-modal-title">Record Details · {record.name}</h3>
+                <h3 className="module-modal-title">Record Details Â· {record.name}</h3>
                 <span className="text-xs text-gray-500">ID: {selectedRecord.id}</span>
               </div>
               <button
@@ -1412,7 +1454,7 @@ export function ModuleView({
                 <div>
                   <span className="text-xs text-gray-500 block">Department & Programme</span>
                   <span className="font-semibold text-gray-900 text-sm">
-                    {selectedRecord.department} · {selectedRecord.programme}
+                    {selectedRecord.department} Â· {selectedRecord.programme}
                   </span>
                 </div>
                 <div>
@@ -1486,7 +1528,7 @@ export function ModuleView({
                                 {String(ev.details?.event_title || 'Untitled Event')}
                               </span>
                               <span className="text-gray-500 ml-2">
-                                ({String(ev.details?.type || 'Event')}) · Event #17
+                                ({String(ev.details?.type || 'Event')}) Â· Event #17
                               </span>
                             </div>
                             <span className="text-[11px] font-medium text-gray-600">
@@ -1499,7 +1541,7 @@ export function ModuleView({
                             <div>
                               <span className="font-semibold text-gray-900">{act.title}</span>
                               <span className="text-gray-500 ml-2">
-                                ({act.type || 'Outreach'}) · Outreach / Extension
+                                ({act.type || 'Outreach'}) Â· Outreach / Extension
                               </span>
                             </div>
                             <span className="text-[11px] font-medium text-gray-600">
@@ -1540,7 +1582,7 @@ export function ModuleView({
               {record.id === 17 && selectedRecord.links && selectedRecord.links.some((l) => l.type_id === 10) && (
                 <div className="p-3 bg-gray-50 border border-gray-200 rounded-md mb-3 text-xs text-gray-700">
                   <span className="font-bold block text-gray-800 mb-1">
-                    Linked Resource Persons (Section 10 · Outside World Interactions):
+                    Linked Resource Persons (Section 10 Â· Outside World Interactions):
                   </span>
                   <ul className="list-disc pl-4 space-y-0.5">
                     {selectedRecord.links
